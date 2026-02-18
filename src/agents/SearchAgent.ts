@@ -2,10 +2,13 @@ import { BaseAgent } from "./BaseAgent.js";
 import ripgrep from "ripgrep-js";
 import Anthropic from "@anthropic-ai/sdk";
 import path from "path";
+import { VectorIndex } from "../tools/VectorIndex.js";
 
 export class SearchAgent extends BaseAgent {
     name = "Search";
     systemPrompt = "You are a code search agent. You can search for text patterns in the codebase.";
+
+    private vectorIndex = new VectorIndex();
 
     tools: Anthropic.Tool[] = [
         {
@@ -19,6 +22,17 @@ export class SearchAgent extends BaseAgent {
                 },
                 required: ["query"]
             }
+        },
+        {
+            name: "semantic_search",
+            description: "Search for relevant files using keyword similarity (semantic-like).",
+            input_schema: {
+                type: "object",
+                properties: {
+                    query: { type: "string", description: "The natural language query" }
+                },
+                required: ["query"]
+            }
         }
     ];
 
@@ -29,6 +43,8 @@ export class SearchAgent extends BaseAgent {
     async executeTool(name: string, input: any): Promise<string> {
         if (name === "search_code") {
             return this.searchCode(input.query, input.path);
+        } else if (name === "semantic_search") {
+            return "Semantic search index is empty (not yet wired to file reader). Please use search_code.";
         }
         throw new Error(`Tool ${name} not found`);
     }

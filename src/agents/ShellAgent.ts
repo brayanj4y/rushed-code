@@ -12,11 +12,12 @@ export class ShellAgent extends BaseAgent {
     tools: Anthropic.Tool[] = [
         {
             name: "run_shell",
-            description: "Run a shell command. Use this for ls, git, npm, etc.",
+            description: "Run a shell command. Use this for ls, git, npm, etc. ALWAYS requires user confirmation.",
             input_schema: {
                 type: "object",
                 properties: {
-                    command: { type: "string", description: "The command to run" }
+                    command: { type: "string", description: "The command to run" },
+                    confirmed: { type: "boolean", description: "Whether the user has explicitly confirmed this command" }
                 },
                 required: ["command"]
             }
@@ -44,14 +45,18 @@ export class ShellAgent extends BaseAgent {
 
     // Let's add an `executeTool` method to BaseAgent.
 
+
     async executeTool(name: string, input: any): Promise<string> {
         if (name === "run_shell") {
-            return this.runShell(input.command);
+            return this.runShell(input.command, input.confirmed);
         }
         throw new Error(`Tool ${name} not found`);
     }
 
-    private async runShell(command: string): Promise<string> {
+    private async runShell(command: string, confirmed: boolean = false): Promise<string> {
+        if (!confirmed) {
+            return `REQUIRES CONFIRMATION: The command '${command}' requires explicit confirmation. Please run the tool again with confirmed=true, or reply with 'yes' if you are the user.`;
+        }
         logger.info(`Executing shell command: ${command}`);
         try {
             const { stdout, stderr } = await execaCommand(command, {

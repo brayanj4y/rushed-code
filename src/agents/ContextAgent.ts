@@ -2,12 +2,14 @@ import { BaseAgent } from "./BaseAgent.js";
 import { LRUCache } from "lru-cache";
 import Anthropic from "@anthropic-ai/sdk";
 import { logger } from "../config/logger.js";
+import { ProjectSnapshot } from "../context/ProjectSnapshot.js";
 
 export class ContextAgent extends BaseAgent {
     name = "Context";
     systemPrompt = "You are a context manager. You maintain the conversation history and project context.";
 
     private cache: LRUCache<string, string>;
+    private projectSnapshot: ProjectSnapshot;
 
     tools: Anthropic.Tool[] = [
         {
@@ -27,6 +29,14 @@ export class ContextAgent extends BaseAgent {
                 type: "object",
                 properties: {},
             }
+        },
+        {
+            name: "get_file_stats",
+            description: "Get file statistics from the project snapshot.",
+            input_schema: {
+                type: "object",
+                properties: {},
+            }
         }
     ];
 
@@ -36,6 +46,9 @@ export class ContextAgent extends BaseAgent {
             max: 100,
             ttl: 1000 * 60 * 60, // 1 hour
         });
+        this.projectSnapshot = new ProjectSnapshot(process.cwd());
+        // Initialize snapshot asynchronously
+        this.projectSnapshot.initialize().catch(err => logger.error("Failed to init snapshot", err));
     }
 
     async executeTool(name: string, input: any): Promise<string> {
@@ -44,6 +57,8 @@ export class ContextAgent extends BaseAgent {
         } else if (name === "clear_context") {
             this.cache.clear();
             return "Context cleared.";
+        } else if (name === "get_file_stats") {
+            return `Tracked files: ${this.projectSnapshot.getFileCount()}`;
         }
         throw new Error(`Tool ${name} not found`);
     }
