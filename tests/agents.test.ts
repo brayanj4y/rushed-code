@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { AgentRegistry } from "../src/orchestrator/AgentRegistry.js";
 import { ExplainerAgent } from "../src/agents/ExplainerAgent.js";
 import { CodeReaderAgent } from "../src/agents/CodeReaderAgent.js";
-import { IntentClassifier } from "../src/orchestrator/IntentClassifier.js";
 
 describe("AgentRegistry", () => {
     it("should register and retrieve agents", () => {

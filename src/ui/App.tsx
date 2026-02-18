@@ -14,6 +14,8 @@ import { InputBar } from "./InputBar.js";
 import { OutputRenderer } from "./OutputRenderer.js";
 import { AgentChunk } from "../agents/BaseAgent.js";
 
+import { PlannerAgent } from "../agents/PlannerAgent.js";
+
 // Initialize Orchestrator and Registry
 const registry = new AgentRegistry();
 // Register all agents
@@ -25,19 +27,34 @@ registry.register(new SearchAgent());
 registry.register(new DebugAgent());
 registry.register(new TestAgent());
 registry.register(new ContextAgent());
+registry.register(new PlannerAgent());
 
 const orchestrator = new OrchestratorAgent(registry);
 
 export const App = () => {
     const [chunks, setChunks] = useState<AgentChunk[]>([]);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [mode, setMode] = useState<"auto" | "planning" | "fast">("auto");
 
     const handleSubmit = async (input: string) => {
+        if (input.startsWith("/mode")) {
+            const parts = input.split(" ");
+            const newMode = parts[1] as "auto" | "planning" | "fast";
+            if (["auto", "planning", "fast"].includes(newMode)) {
+                setMode(newMode);
+                orchestrator.setMode(newMode);
+                setChunks((prev) => [...prev, { type: "text", content: `\nSystem: Mode set to ${newMode}\n` }]);
+            } else {
+                setChunks((prev) => [...prev, { type: "error", content: "\nInvalid mode. Use: /mode <auto|planning|fast>\n" }]);
+            }
+            return;
+        }
+
         setIsProcessing(true);
         setChunks([]); // Clear previous output for now
 
         try {
-            const stream = orchestrator.dispatch(input, "Project root");
+            const stream = await orchestrator.dispatch(input, "Project root");
             for await (const chunk of stream) {
                 setChunks((prev) => [...prev, chunk]);
             }
@@ -50,8 +67,9 @@ export const App = () => {
 
     return (
         <Box flexDirection="column" padding={1}>
-            <Box borderStyle="single" borderColor="blue" paddingX={1}>
+            <Box borderStyle="single" borderColor="blue" paddingX={1} flexDirection="row" justifyContent="space-between">
                 <Text bold>Multi-Agent Terminal Assistant</Text>
+                <Text>Mode: {mode.toUpperCase()}</Text>
             </Box>
 
             <Box flexDirection="column" marginY={1}>
