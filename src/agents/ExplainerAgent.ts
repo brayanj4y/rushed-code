@@ -1,5 +1,4 @@
-import { BaseAgent, AgentInput } from "./BaseAgent.js";
-import { AnthropicClient } from "../llm/AnthropicClient.js";
+import { BaseAgent } from "./BaseAgent.js";
 
 export class ExplainerAgent extends BaseAgent {
     name = "Explainer";
@@ -8,5 +7,9 @@ export class ExplainerAgent extends BaseAgent {
 
     constructor() {
         super();
+    }
+
+    async executeTool(name: string, input: any): Promise<string> {
+        throw new Error(`Tool ${name} not found`);
     }
 }

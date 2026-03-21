@@ -41,79 +41,67 @@ export class OrchestratorAgent {
         }
 
         // 2. Execute Agents (Parallel if multiple)
-        const promises = classifications.map(async (cls) => {
+        const iterators = classifications.map((cls) => {
             const agent = this.registry.get(cls.agent);
             if (!agent) {
-                return [{ type: "error", content: `Agent ${cls.agent} not found` } as AgentChunk];
+                return (async function* () {
+                    yield { type: "error", content: `Agent ${cls.agent} not found` } as AgentChunk;
+                })();
             }
 
-            const chunks: AgentChunk[] = [];
-            try {
-                // If it's the Planner, we need to handle it specifically
-                // But for now, let's just run it. The output will be the plan.
-                // If we want to AUTO-EXECUTE the plan, we need to intercept.
-
+            return (async function* () {
                 const stream = agent.run({
                     messages: [{ role: 'user', content: userInput }]
                 });
 
                 for await (const chunk of stream) {
-                    chunks.push(chunk);
-                }
+                    yield chunk;
 
-                // If Planner, check for plan
-                if (cls.agent === "Planner") {
-                    const planner = agent as PlannerAgent;
-                    if (planner.latestPlan) {
-                        chunks.push({ type: "text", content: "\nExecuting Plan...\n" });
-                        // Execute steps sequentially
-                        for (const step of planner.latestPlan) {
-                            chunks.push({ type: "text", content: `\n> Step: ${step.agent} - ${step.instruction}\n` });
-                            // Recursive dispatch? Or just get agent and run?
-                            // Recursive dispatch is safer as it goes through classification? 
-                            // No, we know the agent.
-                            const stepAgent = this.registry.get(step.agent);
-                            if (stepAgent) {
-                                const stepStream = stepAgent.run({
-                                    messages: [{ role: 'user', content: step.instruction }]
-                                });
-                                for await (const stepChunk of stepStream) {
-                                    chunks.push(stepChunk);
+                    // If Planner, check for plan
+                    if (chunk.type === "done" && cls.agent === "Planner") {
+                        const planner = agent as PlannerAgent;
+                        if (planner.latestPlan) {
+                            yield { type: "text", content: "\nExecuting Plan...\n" };
+                            // Execute steps sequentially
+                            for (const step of planner.latestPlan) {
+                                yield { type: "text", content: `\n> Step: ${step.agent} - ${step.instruction}\n` };
+                                const stepAgent = this.registry.get(step.agent);
+                                if (stepAgent) {
+                                    const stepStream = stepAgent.run({
+                                        messages: [{ role: 'user', content: step.instruction }]
+                                    });
+                                    for await (const stepChunk of stepStream) {
+                                        yield stepChunk;
+                                    }
+                                } else {
+                                    yield { type: "error", content: `Agent ${step.agent} not found for step.` };
                                 }
-                            } else {
-                                chunks.push({ type: "error", content: `Agent ${step.agent} not found for step.` });
                             }
+                            // Clear plan
+                            planner.latestPlan = null;
                         }
-                        // Clear plan
-                        planner.latestPlan = null;
                     }
                 }
-
-                return chunks;
-
-            } catch (error: any) {
-                logger.error(`Execution failed for ${cls.agent}`, error);
-                return [{ type: "error", content: error.message } as AgentChunk];
-            }
+            })();
         });
 
-        // Resolve all promises (Parallel Execution)
-        // Note: yielding from parallel promises is tricky for order, 
-        // but for "simultaneous", we want to yield as they come in?
-        // Generator can't await multiple things in parallel and yield mixed stream easily without helper.
-        // For simplicity, we'll await all and then yield (which isn't streaming).
-        // OR we use a helper to race/merge streams. 
-        // Given current architecture, let's await all for "fast" mode batching, 
-        // or just execute sequentially if we want true streaming?
-        // The user asked for "simultaneously".
+        // Merge streams in parallel
+        yield* this.mergeStreams(iterators);
+    }
 
-        // Simple parallel implementation: Wait for all, then stream results combined.
-        // True streaming parallel is harder in a single generator.
+    private async *mergeStreams(iterators: AsyncGenerator<AgentChunk>[]): AsyncGenerator<AgentChunk> {
+        const nexts = iterators.map(async (it) => ({ it, next: await it.next() }));
+        const pending = new Set(nexts);
 
-        const results = await Promise.all(promises);
-        for (const resultChunks of results) {
-            for (const chunk of resultChunks) {
-                yield chunk;
+        while (pending.size > 0) {
+            const finished = await Promise.race(Array.from(pending));
+            if (finished.next.done) {
+                pending.delete(finished);
+            } else {
+                yield finished.next.value;
+                // Replace the promise with the next one from the same iterator
+                pending.delete(finished);
+                pending.add(finished.it.next().then(next => ({ it: finished.it, next })));
             }
         }
     }
