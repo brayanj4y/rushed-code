@@ -7,7 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 export class CodeReaderAgent extends BaseAgent {
     name = "CodeReader";
-    systemPrompt = "You are a code reader. specific files or search for files to read.";
+    systemPrompt = "You are a code reader. Use tools to read specific files or search for files to read.";
     private astParser = new ASTParser();
 
     tools: Anthropic.Tool[] = [
