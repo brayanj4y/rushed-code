@@ -1,7 +1,7 @@
 
-# rushed-code(multi-agent terminal code assistant)
+# rushed-code
 
-a production-ready, blazing-fast multi-agent terminal code assistant in typescript.
+a multi-agent coding assistant for your terminal, built in typescript.
 
 ## features
 
@@ -17,6 +17,7 @@ a production-ready, blazing-fast multi-agent terminal code assistant in typescri
 2. install dependencies:
    ```bash
    npm install
+   ```
 
 3. configure environment variables:
 
